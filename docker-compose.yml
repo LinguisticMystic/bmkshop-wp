@@ -1,0 +1,46 @@
+# WordPress + MariaDB. Local: http://localhost:${HTTP_PORT:-8080}
+# With Traefik: merge docker-compose.traefik.yml (start Traefik stack first).
+#
+# First deploy: copy .env.example → .env, match DB_* to wp-config.php, import a DB dump into the volume.
+
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${WORDPRESS_DB_NAME:?Set WORDPRESS_DB_NAME in .env}
+      MYSQL_USER: ${WORDPRESS_DB_USER:?Set WORDPRESS_DB_USER in .env}
+      MYSQL_PASSWORD: ${WORDPRESS_DB_PASSWORD:?Set WORDPRESS_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${WORDPRESS_DB_ROOT_PASSWORD:?Set WORDPRESS_DB_ROOT_PASSWORD in .env}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+    networks:
+      - internal
+
+  wordpress:
+    image: wordpress:php8.2-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WP_PUBLIC_URL: ${WP_PUBLIC_URL:-}
+    volumes:
+      - .:/var/www/html
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    networks:
+      - internal
+
+networks:
+  internal:
+
+volumes:
+  db_data:
